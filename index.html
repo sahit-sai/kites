@@ -1,0 +1,298 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Kite’s Pendurthi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#17243b;font:15px -apple-system,BlinkMacSystemFont,Arial,sans-serif}header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{background:white;border-bottom:1px solid #dde2e8;padding:18px max(5%,calc(50% - 596px))}b{font-size:21px;letter-spacing:-1px}b i{color:#365aea;font-style:normal}main{max-width:1240px;margin:auto;padding:36px 24px}h1{font-size:36px;letter-spacing:-1.6px;margin:0 0 6px}p,small,summary{color:#58677b;line-height:1.5}p{margin:0}section{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(320px,1fr);gap:22px;margin:26px 0}article{background:white;border:1px solid #dfe3e9;border-radius:18px;padding:22px;min-width:0}button,input,textarea,select{font:inherit;border:1px solid #d5dce6;padding:10px 14px;border-radius:9px;color:inherit;background:white;max-width:100%}button,summary,select{cursor:pointer}button{font-weight:600;font-size:14px}button:hover{background:#eff2ff}button:disabled{opacity:.44;cursor:default}.blue{background:#3156df;border-color:#3156df;color:white;padding:13px 20px}.blue:hover{background:#2044c5}h2{font-size:18px;margin:0;letter-spacing:-.5px}#stage{margin:18px 0;background:#17253b;border-radius:11px;overflow:hidden;position:relative}canvas{width:100%;display:block}#stage canvas{cursor:crosshair;touch-action:none}#badge{position:absolute;left:12px;top:12px;background:#13263cc9;color:white;font:11px monospace;padding:6px 9px;border-radius:5px;pointer-events:none}.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pair canvas{margin-top:7px;border-radius:7px}textarea{width:100%;height:158px;resize:vertical;font:15px/1.55 monospace;margin:10px 0}label{display:block;font-size:13px;font-weight:600;margin:15px 0 5px}summary{margin-top:16px;font-size:14px}input[type=number]{width:76px;padding:7px}.full{width:100%;margin-top:14px}#list{max-height:230px;overflow:auto;margin-top:14px}#list button{display:flex;justify-content:space-between;width:100%;border:none;font:13px monospace;gap:12px}#list span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.active{color:#2149da;background:#eaf0ff}#msg{margin-top:10px;font-size:13px;color:#93442b}#msg.good{color:#136653}#pick{border:1px dashed #93aaf7;color:#294bd4;background:#f4f7ff;width:100%;padding:20px;margin:16px 0 6px}.drag #pick{background:#dde6ff}select{font-size:13px}footer{color:#647289;font-size:13px}#file{display:none}@media(max-width:800px){section{grid-template-columns:1fr}main{padding:22px 13px}article{padding:15px}header{padding:15px}h1{font-size:29px}.pair{gap:8px}}
+</style>
+<header><b><i>⌗</i> Kite’s Pendurthi</b><small>● &nbsp; Local processing · No uploads</small></header>
+<main><nav><div><h1>Kite’s Pendurthi</h1><p>Change the date on camera stills and keep the original time.</p></div><button id=save class=blue disabled>Update & download ZIP ↓</button></nav>
+<section><article><div class=line><h2>Frame preview</h2><div><button id=compare>Show original</button> <button id=reset>Detect again</button></div></div>
+<div id=stage><canvas id=view width=1920 height=1080></canvas><span id=badge>DEMO</span></div>
+<p id=found style="margin-bottom:10px;font-weight:600"></p><div class=pair><div><small>Original timestamp</small><canvas id=before></canvas></div><div><small>Edited timestamp</small><canvas id=after></canvas></div></div>
+<small id="cropInfo"></small>
+<details><summary>Adjust date area and lettering</summary><p>Drag over the date in the frame. Include the outline and leave out the time. This adjustment applies only to this photo.</p><div class=line id=coords></div>
+<label for=font>Lettering</label><select id=font><option value="pixel" selected>Pixelated camera</option><option>Camera</option><option>Monospace</option><option>Bold</option></select>
+<label for=edge>Outline</label><input type=range min=0 max=5 step=.25 value=1 id=edge></details>
+<p id=msg role=status></p></article>
+<article><div class=line><h2>1 &nbsp; Photos</h2><button id=clear>Clear</button></div><input type=file multiple id=file accept="image/jpeg,image/webp,image/png"><button id=pick>＋ &nbsp; Choose photos or drop here</button><small>WebP, JPG or PNG · Sorted by filename</small>
+<div id=list></div><h2 style="margin-top:22px">2 &nbsp; Replacement dates</h2><div style="margin-top:14px"><small id=selectedPhoto></small></div>
+<div style="display:grid;grid-template-columns:1fr 1fr 1.25fr;gap:9px">
+<label>Day<input style="width:100%;margin-top:5px" id=dd inputmode=numeric maxlength=2 placeholder=DD></label>
+<label>Month<input style="width:100%;margin-top:5px" id=mm inputmode=numeric maxlength=2 placeholder=MM></label>
+<label>Year<input style="width:100%;margin-top:5px" id=yyyy inputmode=numeric maxlength=4 placeholder=YYYY></label></div>
+<div id=fullDate role=status style="color:#2246bf;font-weight:600;margin-top:8px"></div>
+<label for=dates>Or paste one full date per photo in file order</label><textarea id=dates spellcheck=false placeholder="03-01-2026&#10;04-01-2026"></textarea><small>DD-MM-YYYY or DD/MM/YYYY. Leave a blank line to skip a photo. Missing or invalid dates are excluded.</small>
+<div class=line style="margin-top:12px"><button id=repeat>Use first date for all</button><button id=single disabled>Save PNG ↓</button></div>
+<p style="font-size:13px;margin-top:17px">ZIP includes only the updated, numbered PNGs. Keep the originals for your records.</p></article></section>
+<footer>Automatic detection · DD/MM/20YY beside HH:MM:SS · Drag over just the date to correct a selection.</footer></main>
+<script>
+const $=id=>document.getElementById(id),V=$('view'),ctx=V.getContext('2d'),base=document.createElement('canvas'),B=base.getContext('2d',{willReadFrequently:true}),initial=[1456,50,218,36]
+let files=[],index=0,box=initial.slice(),original=false,seq=0,ready=false,busy=false
+function demo(){
+base.width=1920;base.height=1080
+let g=B.createLinearGradient(0,0,0,1080);g.addColorStop(0,'#607eae');g.addColorStop(.61,'#ffd5ad');g.addColorStop(1,'#90a4b4');B.fillStyle=g;B.fillRect(0,0,1920,1080)
+B.fillStyle='#fff1ce';B.beginPath();B.arc(1250,450,105,0,7);B.fill()
+for(let j=0;j<4;j++){B.fillStyle=['#9899ac','#667f99','#385975','#1b354d'][j];B.beginPath();B.moveTo(0,1080);for(let x=0;x<=1920;x+=3)B.lineTo(x,470+j*146+125*Math.sin(x/290+j*.7)+33*Math.sin(x/78+j)+7*Math.cos(x/11));B.lineTo(1920,1080);B.fill()}
+write(B,'03/05/2025',initial);write(B,'14:26:12',[1686,50,166,36]);B.fillStyle='white';B.font='34px monospace';B.fillText('CAM 01',47,1020)
+}
+const glyphs=[
+'0fc 1fe 387 303 303 303 303 303 303 303 303 303 303 387 1fe 0fc',
+'018 038 078 0f8 0d8 018 018 018 018 018 018 018 018 018 018 018',
+'0fc 1fe 387 303 003 003 007 00e 01c 038 070 0e0 1c0 380 3ff 3ff',
+'0fc 1fe 387 303 003 007 03e 03c 00e 007 003 003 303 387 1fe 0fc',
+'00c 01c 03c 03c 06c 0cc 0cc 18c 30c 30c 3ff 3ff 00c 00c 00c 00c',
+'1fe 1fe 180 180 380 3fc 3fe 307 003 003 003 003 303 387 1fe 0fc',
+'07c 0fe 1c7 183 300 300 37c 3fe 387 303 303 303 303 187 1fe 0fc',
+'3ff 3ff 003 006 006 00c 00c 018 018 030 030 030 060 060 060 060',
+'0fc 1fe 186 186 186 186 0fe 0fc 18e 307 303 303 303 387 1fe 0fc',
+'0fc 1fe 386 303 303 303 303 387 1ff 0fb 003 003 306 38e 1fc 0f8',
+'03 03 03 06 06 06 0c 0c 0c 18 18 18 30 30 60 60',
+'0 0 0 3 3 0 0 0 0 0 0 0 0 3 3 0'
+].map(s=>s.split(' ').map(n=>parseInt(n,16)))
+function pixelDate(c,t,[x,y,w,h]){
+let chars=Array.from(t,a=>a==='/'?10:a===':'?11:Number(a))
+let total=chars.reduce((n,k)=>n+(k===10?7:k===11?4:12),0)
+let X=v=>x+Math.round(v*w/total),Y=v=>y+Math.round((v+1)*h/18)
+let outline=Math.round(Number($('edge').value)*h/36)
+c.save();c.beginPath();c.rect(x,y,w,h);c.clip()
+for(let pad of [outline,0]){
+c.fillStyle=pad?'#181918':'#fff'
+let pos=0
+for(let k of chars){
+let width=k===10?7:k===11?2:10
+glyphs[k].forEach((bits,row)=>{
+for(let col=0;col<width;col++)if(bits&(1<<(width-1-col))){
+let u=pos+col+(k===10?0:1)
+c.fillRect(X(u)-pad,Y(row)-pad,X(u+1)-X(u)+2*pad,Y(row+1)-Y(row)+2*pad)
+}})
+pos+=k===10?7:width+2
+}}
+c.restore()
+}
+
+function write(c,t,[x,y,w,h]){
+if(! $('font').value || $('font').value==='pixel')return pixelDate(c,t,[x,y,w,h])
+c.save();c.beginPath();c.rect(x,y,w,h);c.clip();c.translate(x+w/2,y+h/2)
+c.font=($('font').value==='Bold'?'bold ':'')+'100px '+($('font').value==='Monospace'?'monospace':'Arial, sans-serif')
+let m=c.measureText(t),height=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent
+c.scale(w*.975/m.width,h*.87/height);c.lineJoin='round';c.lineWidth=+$('edge').value*5;c.strokeStyle='#151719';c.fillStyle='#fff';let a=[t,-m.width/2,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2];if(c.lineWidth&&+$('edge').value)c.strokeText(...a);c.fillText(...a);c.restore()
+}
+const parts=['dd','mm','yyyy']
+function readParts(line){
+let a=line.match(/(?:^|[^0-9])([0-9]{1,2})\s*[-/.]\s*([0-9]{1,2})\s*[-/.]\s*([0-9]{4})(?![0-9])/)
+if(a)return a.slice(1)
+let iso=line.match(/^\s*(\d{4})-(\d{1,2})-(\d{1,2})\s*$/)
+if(iso)return [iso[3],iso[2],iso[1]]
+return /^\d{0,2}\/\d{0,2}\/\d{0,4}$/.test(line)?line.split('/'):['','','']
+}
+function parseDates(){return $('dates').value.split(/\n/).map(line=>{
+let [d,m,y]=readParts(line),z=new Date(Date.UTC(+y,+m-1,+d))
+return y.length===4&&z.getUTCDate()===+d&&z.getUTCMonth()===m-1&&z.getUTCFullYear()===+y?[d.padStart(2,'0'),m.padStart(2,'0'),y].join('/'):''
+})}
+let typing=false
+function syncFields(date){
+let raw=$('dates').value.split('\n')[index]||''
+if(!typing){let fields=readParts(raw);parts.forEach((id,i)=>$(id).value=fields[i])}
+$('selectedPhoto').textContent=files.length?'Photo '+(index+1)+' · '+files[index].name:'Demo · Day / Month / Year'
+$('fullDate').textContent=date?'Export date · '+date:raw.trim()?'Incomplete or invalid date · Skipped':'No date · Skipped'
+}
+for(let id of parts)$(id).oninput=()=>{
+$(id).value=$(id).value.replace(/\D/g,'').slice(0,id.length)
+let lines=$('dates').value.split('\n'),fields=parts.map(k=>$(k).value)
+while(lines.length<=index)lines.push('')
+lines[index]=fields.some(Boolean)?fields.join('/'):''
+$('dates').value=lines.join('\n')
+typing=true;original=false;render();typing=false
+}
+function matched(dates){return files.map((_,i)=>i).filter(i=>dates[i])}
+const areas=new WeakMap()
+let located=true
+function detect(){
+const W=base.width,H=base.height,p=B.getImageData(0,0,W,H).data
+let mask=new Uint8Array(W*H),stack=new Int32Array(W*H),blobs=[]
+for(let j=0;j<mask.length;j++){let k=j*4;mask[j]=p[k]>195&&p[k+1]>195&&p[k+2]>185&&p[k+3]>160?1:0}
+for(let j=0;j<mask.length;j++)if(mask[j]===1){
+let n=1,l=W,r=0,t=H,b=0,count=0
+stack[0]=j;mask[j]=2
+while(n){
+let q=stack[--n],x=q%W,y=(q-x)/W
+l=Math.min(l,x);r=Math.max(x,r);t=Math.min(t,y);b=Math.max(b,y);count++
+for(let a=q-W;a<=q+W;a+=W)for(let k=a-1;k<=a+1;k++)if(mask[k]===1){stack[n++]=k;mask[k]=2}
+}
+let h=b-t+1,w=r-l+1
+if(h>=9&&h<=Math.max(80,H*.13)&&w>=h*.2&&w<=h*.92&&count>h*w*.12&&count<h*w*.87)blobs.push({x:(l+r+1)/2,y:(t+b+1)/2,h,w})
+}
+blobs.sort((a,b)=>a.x-b.x)
+let centers=[12,36,55,74,98,117,136,160,184,208,242,266,301,325,360,384],hits=[]
+for(let i=0;i<blobs.length;i++){
+let a=blobs[i],row=[a]
+for(let j=i+1;j<blobs.length&&blobs[j].x-a.x<14*a.h;j++){
+let z=blobs[j];if(Math.abs(z.y-a.y)<a.h*.13&&Math.abs(z.h-a.h)<=a.h*.19)row.push(z)}
+if(row.length<7)continue
+for(let start=0;start<=3;start++)for(let last=6;last<row.length;last++)for(let end=12;end<16;end++){
+let scale=(row[last].x-a.x)/(centers[end]-centers[start]),x=a.x-centers[start]*scale
+if(scale*32<a.h*.88||scale*32>a.h*1.12||x<0||x+394*scale>W+3)continue
+let matches=[],cost=0,k=0
+for(let m=0;m<16;m++){
+let expect=x+centers[m]*scale
+while(k<row.length-1&&Math.abs(row[k+1].x-expect)<Math.abs(row[k].x-expect))k++
+let delta=Math.abs(row[k].x-expect)/scale
+if(delta<=5.5){matches.push(m);cost+=delta}
+}
+if(matches.filter(m=>m<10).length<6||matches.filter(m=>m>=10).length<2)continue
+let y=a.y-16*scale
+function white(u,v){return mask[Math.floor(y+v*scale)*W+Math.floor(x+u*scale)]?1:0}
+let slash=0,year=0
+for(let c of [55,117])for(let v of [4,9,14,19,24,28]){
+let u=c+(16-v)*.34
+slash+=Math.max(white(u-1,v),white(u,v),white(u+1,v))-.5*(white(u-6,v)+white(u+6,v))
+}
+for(let z of [0,1])for(let v=1;v<16;v+=2)for(let u=0;u<10;u++){
+let bit=(glyphs[z?0:2][v]>>(9-u))&1
+year+=(bit===white(127+24*z+u*2,v*2+1))?1:0
+}
+if(slash<3||year<86)continue
+let score=matches.length-cost*.07+slash*.6+year*.05
+let top=Math.round(a.y-18.5*scale),left=Math.round(x-scale),bottom=Math.round(a.y+18.5*scale),right=Math.round(x+219*scale)
+if(top>=0&&bottom<=H)hits.push({score,rect:[left,top,right-left,bottom-top],x,y})
+}}
+hits.sort((a,b)=>b.score-a.score)
+let best=hits[0]
+if(!best||best.score<17||hits.some(z=>z.score>best.score-1.8&&Math.hypot(z.x-best.x,z.y-best.y)>best.rect[2]*.25))return null
+return best.rect.map((v,i)=>v*(i%2?1080/H:1920/W))
+}
+function locate(f){
+if(!areas.has(f))areas.set(f,detect())
+let a=areas.get(f);located=!!a;box=a?a.slice():initial.slice()
+return located
+}
+function manual(q){if(q[2]*base.width/1920<20||q[3]*base.height/1080<5){render();note('Select a larger date area.');return}box=q;located=true;if(files[index])areas.set(files[index],q.slice());original=false;render()}
+
+function region(){let [x,y,w,h]=box.map((v,i)=>Math.round(v*(i%2?base.height/1080:base.width/1920)));return [x,y,Math.min(w,base.width-x),Math.min(h,base.height-y)]}
+function timeRect(){
+let [x,y,w,h]=region(),left=x+Math.round(w*231/220),width=Math.round(w*166/220)
+return left+width<=base.width?[left,y,width,h]:null
+}
+function previewRect(){
+let [x,y,w,h]=region(),r=timeRect()
+return [x,y,r?r[0]+r[2]-x:w,h]
+}
+function paint(date){
+V.width=base.width;V.height=base.height;ctx.drawImage(base,0,0)
+let r=region(),[x,y,w,h]=r
+if(!date)return;if(w<20||h<5)throw Error("Select a larger date area.")
+let top=B.getImageData(x,Math.max(y-1,0),w,1).data,bot=B.getImageData(x,Math.min(base.height-1,y+h),w,1).data,img=ctx.createImageData(w,h)
+for(let j=0;j<h;j++)for(let i=0;i<w*4;i++)img.data[j*w*4+i]=(top[i]*(h-j)+bot[i]*(j+1))/(h+1)
+ctx.putImageData(img,x,y);write(ctx,date,r)
+}
+function check(){
+let [x,y,w,h]=region(),W=base.width,H=base.height
+let a=new Uint32Array(B.getImageData(0,0,W,H).data.buffer),b=new Uint32Array(ctx.getImageData(0,0,W,H).data.buffer)
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){if(j>=y&&j<y+h&&i===x){i+=w-1;continue}if(a[j*W+i]!==b[j*W+i])throw Error('Pixels changed outside the date area. Export stopped.')}
+}
+function note(t,ok=false){$('msg').textContent=t;$('msg').className=ok?'good':''}
+function render(){
+if(busy||!ready)return
+let dates=parseDates(),date=dates[index],n=files.length
+syncFields(date);paint(located?date:'');$('found').textContent=located?'Date area selected · Drag over the date to adjust this photo.':'Needs review · Drag over the original date only. This photo will be skipped until selected.';$('found').style.color=located?'#136653':'#93442b'
+for(let [id,src] of [['before',base],['after',V]]){let c=$(id),[x,y,w,h]=located?previewRect():[0,0,base.width,base.height];c.width=500;c.height=108;let t=c.getContext('2d');t.imageSmoothingEnabled=false;t.fillStyle='#17243b';t.fillRect(0,0,500,108);let k=Math.min(480/w,98/h);t.drawImage(src,x,y,w,h,(500-w*k)/2,(108-h*k)/2,w*k,h*k)}
+$('cropInfo').textContent=(files.length&&sourceCrop&&(sourceCrop[0]||sourceCrop[1])?'Player cropped · ':'')+base.width+' × '+base.height+' · Original time preserved';if(original)ctx.drawImage(base,0,0)
+$('badge').textContent=(n?(index+1)+' / '+n:'DEMO')+' · '+(original?'ORIGINAL':'PREVIEW')
+$('compare').textContent=original?'Show edit':'Show original'
+$('list').replaceChildren(...files.map((f,i)=>{let b=document.createElement('button'),s=document.createElement('span');s.textContent=(i+1)+'. '+f.name;b.append(s,!dates[i]?'Skipped':areas.get(f)===null?'Needs review':dates[i]);b.className=i===index?'active':'';b.onclick=()=>load(i);return b}))
+let count=matched(dates).filter(i=>areas.get(files[i])!==null).length
+$('save').disabled=!count;$('single').disabled=!n||!date||!located
+$('save').textContent=count?'Update & download ZIP ('+count+') ↓':'Update & download ZIP ↓'
+note(!n?'Choose your photos to begin.':!count?'Check missing dates and any photos marked Needs review.':count+' of '+n+' to process · '+(n-count)+' skipped.'+(dates.slice(n).some(Boolean)?' Extra dates will be ignored.':''),count>0)
+box.forEach((a,i)=>$('c'+i).value=Math.round(a))
+}
+async function read(f){let bm=await createImageBitmap(f);if(bm.width<240||bm.height<135||bm.width*bm.height>40000000){bm.close();throw Error('Unsupported dimensions for '+f.name)}return bm}
+let sourceCrop=null
+function videoBounds(){
+const w=base.width,h=base.height,full=[0,0,w,h],p=B.getImageData(0,0,w,h).data
+function bars(y){
+let pale=0,dark=0,n=0
+for(let x=0;x<w;x+=Math.max(1,Math.floor(w/320))){
+let k=4*(y*w+x),r=p[k],g=p[k+1],b=p[k+2],high=Math.max(r,g,b),low=Math.min(r,g,b)
+if(high-low<16&&low>187)pale++
+if(high-low<10&&low>=20&&high<85)dark++
+n++}
+return pale/n>.73?1:dark/n>.87?2:0
+}
+function edge(bottom){
+let run=0,kind=0
+for(let i=Math.floor(h*.29);i>=0;i--){
+let type=bars(bottom?h-1-i:i)
+run=type&&type===kind?run+1:type?1:0;kind=type
+if(run>=4)return [bottom?h-i-run:i+run,kind]
+}
+return [bottom?h:0,0]
+}
+let [top,a]=edge(false),[end,b]=edge(true)
+if(!a||!b||a!==b||top<h*.008||h-end<h*.008||end-top<h*.52)return full
+let l=0,r=w,t=top,d=end
+function black(column,v){
+let total=0,n=0,start=column?t:l,stop=column?d:r
+for(let i=start;i<stop;i+=Math.max(1,Math.floor((stop-start)/320))){
+let k=4*(column?i*w+v:v*w+i)
+if(Math.max(p[k],p[k+1],p[k+2])<=17)total++
+n++}
+return total/n>.965
+}
+while(l<w*.31&&black(true,l))l++
+while(r>w*.69&&black(true,r-1))r--
+if(Math.abs(l-(w-r))>Math.max(5,w*.015)){l=0;r=w}
+while(t<top+h*.21&&black(false,t))t++
+while(d>end-h*.21&&black(false,d-1))d--
+if(Math.abs((t-top)-(end-d))>Math.max(5,h*.02)){t=top;d=end}
+let ratio=(r-l)/(d-t)
+if(ratio<1.1||ratio>2.5||d-t<h*.4)return full
+return [l,t,r-l,d-t]
+}
+function set(b){
+base.width=b.width;base.height=b.height;B.drawImage(b,0,0);b.close()
+sourceCrop=videoBounds()
+let [x,y,w,h]=sourceCrop
+if(w!==base.width||h!==base.height){
+let pixels=B.getImageData(x,y,w,h)
+base.width=w;base.height=h;B.putImageData(pixels,0,0)
+}
+}
+
+async function load(i){if(busy)return;let s=++seq;ready=false;index=i;original=false;$('single').disabled=$('save').disabled=true
+try{if(files.length){let b=await read(files[i]);if(s!==seq){b.close();return}set(b);locate(files[i])}else {demo();box=initial.slice();located=true};ready=true;render()}catch(e){note(e.message)}}
+function choose(fs){if(busy)return;files=Array.from(fs).filter(f=>/\.(jpg|jpeg|webp|png)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));load(0)}
+$('pick').onclick=()=>$('file').click();$('file').onchange=e=>{choose(e.target.files);e.target.value=''}
+window.ondragover=e=>{e.preventDefault();document.body.className='drag'};window.ondragleave=()=>document.body.className=''
+window.ondrop=e=>{e.preventDefault();document.body.className='';choose(e.dataTransfer.files)}
+$('clear').onclick=()=>{files=[];$('dates').value='';load(0)}
+$('dates').oninput=()=>{original=false;render()};$('font').onchange=$('edge').oninput=render
+$('repeat').onclick=()=>{let d=parseDates()[0];if(!d)return note('Enter a valid first date.');$('dates').value=Array(files.length||1).fill(d).join('\n');render()}
+$('compare').onclick=()=>{original=!original;render()};$('reset').onclick=()=>{if(files[index])areas.delete(files[index]);load(index)}
+for(let i=0;i<4;i++){let l=document.createElement('label');l.innerHTML=['X','Y','Width','Height'][i]+'<br><input type=number id=c'+i+'>';$('coords').append(l);$('c'+i).onchange=e=>{let q=box.slice();q[i]=Math.round(+e.target.value);if(q[0]>=0&&q[1]>=0&&q[2]>=80&&q[3]>=24&&q[0]+q[2]<=1920&&q[1]+q[3]<=1080)manual(q)}}
+let start;function pos(e){let r=V.getBoundingClientRect();return [Math.round(1920*Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))),Math.round(1080*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)))]}
+V.onpointerdown=e=>{if(busy||!ready)return;start=pos(e);V.setPointerCapture(e.pointerId)}
+V.onpointermove=e=>{if(!start)return;let [x,y]=pos(e);ctx.drawImage(base,0,0);ctx.strokeStyle='#50fcea';ctx.lineWidth=3;ctx.strokeRect(start[0]*V.width/1920,start[1]*V.height/1080,(x-start[0])*V.width/1920,(y-start[1])*V.height/1080)}
+V.onpointerup=e=>{if(!start)return;let [a,b]=start,[x,y]=pos(e),w=Math.abs(x-a),h=Math.abs(y-b);start=null;if(w>=30&&h>=7)manual([Math.min(x,a),Math.min(y,b),w,h]);else render()};V.onpointercancel=()=>{start=null;render()}
+const table=Array.from({length:256},(_,i)=>{for(let k=0;k<8;k++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i})
+function zip(items){
+let local=[],central=[],offset=0,size=0
+function nums(...values){let bytes=[];for(let [n,k] of values)for(let i=0;i<k;i++)bytes.push(n>>>(8*i)&255);return new Uint8Array(bytes)}
+for(let [name,data] of items){let crc=-1;for(let x of data)crc=table[(crc^x)&255]^(crc>>>8);crc=~crc
+let common=nums([20,2],[0,2],[0,2],[0,2],[33,2],[crc,4],[data.length,4],[data.length,4],[name.length,2],[0,2])
+local.push(nums([0x04034b50,4]),common,name,data);central.push(nums([0x02014b50,4],[20,2]),common,nums([0,2],[0,2],[0,2],[0,4],[offset,4]),name);size+=46+name.length;offset+=30+name.length+data.length}
+return new Blob([...local,...central,nums([0x06054b50,4],[0,4],[items.length,2],[items.length,2],[size,4],[offset,4],[0,2])],{type:'application/zip'})}
+async function save(one){
+if(busy||!ready)return
+let dates=parseDates(),selected=one?(dates[index]?[index]:[]):matched(dates)
+if(!selected.length)return
+busy=true;document.querySelector('main').inert=true
+let out=[],total=0,status=''
+try{for(let i of selected){
+note('Checking '+files[i].name+' …',true);set(await read(files[i]));if(!locate(files[i]))continue;paint(dates[i]);check()
+let blob=await new Promise(r=>V.toBlob(r,'image/png'));if(!blob)throw Error('Cannot encode image')
+total+=blob.size;if(total>750000000)throw Error('Please split the batch into smaller groups.')
+let name=(i+1)+'.png';out.push([name,new Uint8Array(await blob.arrayBuffer())])}
+if(!out.length)throw Error('No confident matches. Select a photo and drag over its date.');
+let a=document.createElement('a');a.download=one?out[0][0]:'Kites-Pendurthi.zip';a.href=URL.createObjectURL(one?new Blob([out[0][1]],{type:'image/png'}):zip(out));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}catch(e){status=e.message}finally{busy=false;document.querySelector('main').inert=false;await load(index);note(status||'✓ '+out.length+' updated'+(one?'':' · '+(files.length-out.length)+' skipped · '+(selected.length-out.length)+' need review')+'. Download started.',!status)}}
+$('single').onclick=()=>save(true);$('save').onclick=()=>save(false);load(0)
+</script></html>
