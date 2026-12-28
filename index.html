@@ -22,7 +22,7 @@
 <label for=dates>Or paste one full date per photo in file order</label><textarea id=dates spellcheck=false placeholder="03-01-2026&#10;04-01-2026"></textarea><small>DD-MM-YYYY or DD/MM/YYYY. Leave a blank line to skip a photo. Missing or invalid dates are excluded.</small>
 <div class=line style="margin-top:12px"><button id=repeat>Use first date for all</button><button id=single disabled>Save PNG ↓</button></div>
 <p style="font-size:13px;margin-top:17px">ZIP includes only the updated, numbered PNGs. Keep the originals for your records.</p></article></section>
-<footer>Automatic detection · DD/MM/20YY beside HH:MM:SS · Drag over just the date to correct a selection.</footer></main>
+<footer>Automatic detection · DD-MM-YYYY or DD/MM/YYYY beside the clock · Drag over just the date to correct a selection.</footer></main>
 <script>
 const $=id=>document.getElementById(id),V=$('view'),ctx=V.getContext('2d'),base=document.createElement('canvas'),B=base.getContext('2d',{willReadFrequently:true}),initial=[1456,50,218,36]
 let files=[],index=0,box=initial.slice(),original=false,seq=0,ready=false,busy=false
@@ -47,7 +47,54 @@ const glyphs=[
 '03 03 03 06 06 06 0c 0c 0c 18 18 18 30 30 60 60',
 '0 0 0 3 3 0 0 0 0 0 0 0 0 3 3 0'
 ].map(s=>s.split(' ').map(n=>parseInt(n,16)))
+function clockStyle(x,y,w,h){
+let width=Math.min(base.width-x,Math.round(w*2.18)),p=B.getImageData(x,y,width,h).data
+let white=[],black=[]
+for(let k=0;k<p.length;k+=4){
+let lo=Math.min(p[k],p[k+1],p[k+2]),hi=Math.max(p[k],p[k+1],p[k+2])
+if(lo>=206&&hi-lo<24)white.push(k)
+if(hi<58&&hi-lo<22)black.push(k)
+}
+function color(list,fallback){
+if(list.length<10)return fallback
+list.sort((a,b)=>p[a+1]-p[b+1])
+let k=list[Math.floor(list.length*.5)]
+return 'rgb('+[p[k],p[k+1],p[k+2]].join(',')+')'
+}
+let widths=[],lum=k=>(p[k]+2*p[k+1]+p[k+2])/4
+for(let j=1;j<h-1;j++)for(let i=Math.ceil(w*1.06);i<width-1;i++){
+let k=4*(j*width+i)
+if(lum(k)<200)continue
+for(let d of [-4,4,-4*width,4*width]){
+let a=k+d
+if(lum(a)>88)continue
+let steps=1
+while(steps<=h*.17&&lum(a+d)<80){steps++;a+=d}
+if(steps<=h*.17&&lum(a+d)>=80&&lum(a+d)<204)widths.push(steps)
+}}
+let outline=widths.length>=8?widths.sort((a,b)=>a-b)[Math.floor(widths.length*.45)]:Math.max(1,Math.round(h*.08))
+return {outline,fill:color(white,'#fff'),stroke:color(black,'#101010')}
+}
+function camDate(c,t,[x,y,w,h]){
+let colors=clockStyle(x,y,w,h),pitch=w/10.08
+let height=Math.round(h*.78),pad=Math.round(Math.min(height*.118,colors.outline)*Number($('edge').value))
+let X=u=>Math.round(x+pitch*(.04+u)),Y=v=>Math.round(y+(h-height)/2+height*v/16)
+c.save();c.beginPath();c.rect(x,y,w,h);c.clip()
+for(let border of [pad,0]){
+c.fillStyle=border?colors.stroke:colors.fill
+for(let i=0;i<10;i++){
+let digit=t[i]==='/'?10:Number(t[i]),cols=digit===10?7:10
+glyphs[digit].forEach((bits,r)=>{
+for(let k=0;k<cols;k++)if(bits&(1<<(cols-1-k))){
+let u=i+(12-cols)/24+k/12
+c.fillRect(X(u)-border,Y(r)-border,X(u+1/12)-X(u)+2*border,Y(r+1)-Y(r)+2*border)
+}})
+}}
+c.restore()
+}
+
 function pixelDate(c,t,[x,y,w,h]){
+if(c===ctx&&box.cam2)return camDate(c,t,[x,y,w,h])
 let chars=Array.from(t,a=>a==='/'?10:a===':'?11:Number(a))
 let total=chars.reduce((n,k)=>n+(k===10?7:k===11?4:12),0)
 let X=v=>x+Math.round(v*w/total),Y=v=>y+Math.round((v+1)*h/18)
@@ -143,7 +190,7 @@ return digits>=4
 function autoBox(c,g){
 for(let q of [initial,...layouts])if(fits(c,g,q))return q.slice()
 let a=detect(c,g)
-if(a&&layouts.length<10&&fits(c,g,a))layouts.push(a.slice())
+if(a&&!a.cam2&&layouts.length<10&&fits(c,g,a))layouts.push(a.slice())
 return a
 }
 
@@ -158,8 +205,57 @@ if(result==='ambiguous')return null
 if(result)return result
 }
 return null
+// CAM 2: two short horizontal dashes, three equal character cells apart.
+function dashDate(dashes,blobs){
+let best=null,other=null
+dashes.sort((a,b)=>a.x-b.x)
+const median=a=>a.sort((x,y)=>x-y)[a.length>>1]
+for(let i=0;i<dashes.length;i++){
+let a=dashes[i]
+for(let j=i+1;j<dashes.length;j++){
+let b=dashes[j],pitch=(b.x-a.x)/3
+if(pitch>a.w*2.65||pitch>W/16)break
+if(pitch<Math.max(6,a.w*.94)||Math.abs(a.y-b.y)>pitch*.12||Math.abs(b.w-a.w)>pitch*.25||a.h>pitch*.43||b.h>pitch*.43)continue
+let y=(a.y+b.y)/2,x=a.x-2.5*pitch
+if(x<0||x+17*pitch>W)continue
+let row=blobs.filter(z=>z.x>x-pitch*.15&&z.x<x+19*pitch&&Math.abs(z.y-y)<pitch*.4&&z.h>pitch*.96&&z.h<1.95*pitch)
+let cells=[0,1,3,4,6,7,8,9],aligned=[]
+for(let m of cells){
+let q=row.find(z=>Math.abs(z.x-(x+(m+.5)*pitch))<pitch*.32)
+if(q)aligned.push([m,q])
+}
+let times=row.filter(z=>z.x>x+10.4*pitch)
+if(aligned.length<4||times.length<2)continue
+let slopes=[pitch]
+for(let [m,u] of aligned)for(let [n,v] of aligned)if(n-m>=4)slopes.push((v.x-u.x)/(n-m))
+pitch=median(slopes)
+x=median([a.x-2.5*pitch,b.x-5.5*pitch,...aligned.map(([m,z])=>z.x-(m+.5)*pitch)])
+let h=median(aligned.map(([m,z])=>z.h)),cy=median(aligned.map(([m,z])=>z.y))
+let occupied=0
+for(let m of cells){
+let rows=0
+for(let v=0;v<12;v++){
+let yy=Math.floor(cy+h*((v+.5)/12-.5))
+for(let u=1;u<=9;u++)if(mask[yy*W+Math.floor(x+(m+u/10)*pitch)]){rows++;break}
+}
+if(rows>=8)occupied++
+}
+if(occupied<7)continue
+let pad=Math.max(2,Math.round(h*.14)),left=Math.floor(x-.04*pitch),top=Math.floor(cy-h/2-pad),right=Math.ceil(x+10.04*pitch),bottom=Math.ceil(cy+h/2+pad)
+if(left<0||top<0||bottom>H||right>W)continue
+let score=occupied+aligned.length+Math.min(6,times.length)
+let candidate={score,rect:[left,top,right-left,bottom-top],pitch,h}
+if(!best||score>best.score){other=best;best=candidate}else if(!other||score>other.score)other=candidate
+}}
+if(!best)return null
+if(other&&other.score>=best.score-1&&Math.abs(other.rect[1]-best.rect[1])>best.h)return 'ambiguous'
+let q=best.rect.map((v,i)=>v*(i%2?1080/H:1920/W))
+q.cam2=true
+return q
+}
+
 function scan(level){
-let blobs=[]
+let blobs=[],dashes=[]
 for(let j=0;j<mask.length;j++)mask[j]=gray[j]>level?1:0
 for(let j=0;j<mask.length;j++)if(mask[j]===1){
 let n=1,l=W,r=0,t=H,b=0,count=0
@@ -170,9 +266,12 @@ l=Math.min(l,x);r=Math.max(x,r);t=Math.min(t,y);b=Math.max(b,y);count++
 for(let a=q-W;a<=q+W;a+=W)for(let k=a-(x>0?1:0);k<=a+(x<W-1?1:0);k++)if(mask[k]===1){if(n===stack.length){let larger=new Int32Array(n*2);larger.set(stack);stack=larger}stack[n++]=k;mask[k]=2}
 }
 let h=b-t+1,w=r-l+1
+if(w>=4&&w<W/14&&w>=h*1.6&&w<=h*9&&count>=w*h*.56)dashes.push({x:(l+r+1)/2,y:(t+b+1)/2,h,w})
 if(h>=7&&h<=Math.max(80,H*.13)&&w>=h*.2&&w<=h*.92&&count>h*w*.12&&count<h*w*.87)blobs.push({x:(l+r+1)/2,y:(t+b+1)/2,h,w})
 }
 blobs.sort((a,b)=>a.x-b.x)
+let dash=dashDate(dashes,blobs)
+if(dash)return dash
 let centers=[12,36,55,74,98,117,136,160,184,208,242,266,301,325,360,384],hits=[]
 for(let i=0;i<blobs.length;i++){
 let a=blobs[i],row=[a]
@@ -217,7 +316,7 @@ return best.rect.map((v,i)=>v*(i%2?1080/H:1920/W))
 }
 function locate(f){
 if(!areas.has(f))areas.set(f,autoBox(base,B))
-let a=areas.get(f);located=!!a;box=a?a.slice():initial.slice()
+let a=areas.get(f);located=!!a;box=a?Object.assign(a.slice(),{cam2:a.cam2}):initial.slice()
 return located
 }
 function manual(q){if(q[2]*base.width/1920<20||q[3]*base.height/1080<5){render();note('Select a larger date area.');return}box=q;located=true;if(files[index]){areas.set(files[index],q.slice());if(fits(base,B,q)){layouts.unshift(q.slice());layouts.length=Math.min(10,layouts.length);for(let f of files)if(areas.get(f)===null)areas.delete(f);scanBatch(files)}}original=false;render()}
@@ -229,7 +328,7 @@ return left+width<=base.width?[left,y,width,h]:null
 }
 function previewRect(){
 let [x,y,w,h]=region(),r=timeRect()
-return [x,y,r?r[0]+r[2]-x:w,h]
+return [x,y,box.cam2?Math.min(base.width-x,Math.round(w*2.23)):r?r[0]+r[2]-x:w,h]
 }
 function paint(date){
 V.width=base.width;V.height=base.height;ctx.drawImage(base,0,0)
@@ -248,7 +347,7 @@ function note(t,ok=false){$('msg').textContent=t;$('msg').className=ok?'good':''
 function render(){
 if(busy||!ready)return
 let dates=parseDates(),date=dates[index],n=files.length
-syncFields(date);paint(located?date:'');$('found').textContent=located?'Date located · Check the timestamp below.':'Needs review · Drag over the original date only. This photo will be skipped until selected.';$('found').style.color=located?'#136653':'#93442b'
+syncFields(date);paint(located?date:'');$('found').textContent=located?(box.cam2?'Hyphenated date located · Camera outline matched':'Date located · Check the timestamp below.'):'Needs review · Drag over the original date only. This photo will be skipped until selected.';$('found').style.color=located?'#136653':'#93442b'
 for(let [id,src] of [['before',base],['after',V]]){let c=$(id),[x,y,w,h]=located?previewRect():[0,0,base.width,base.height];c.width=500;c.height=108;let t=c.getContext('2d');t.imageSmoothingEnabled=false;t.fillStyle='#17243b';t.fillRect(0,0,500,108);let k=Math.min(480/w,98/h);t.drawImage(src,x,y,w,h,(500-w*k)/2,(108-h*k)/2,w*k,h*k)}
 $('cropInfo').textContent=(files.length&&sourceCrop&&(sourceCrop[0]||sourceCrop[1])?'Player cropped · ':'')+base.width+' × '+base.height+' · Original time preserved';if(original)ctx.drawImage(base,0,0)
 $('badge').textContent=(n?(index+1)+' / '+n:'DEMO')+' · '+(original?'ORIGINAL':'PREVIEW')
