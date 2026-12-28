@@ -105,29 +105,81 @@ typing=true;original=false;render();typing=false
 function matched(dates){return files.map((_,i)=>i).filter(i=>dates[i])}
 const areas=new WeakMap()
 let located=true
-function detect(){
+// Reuse a camera layout only when this frame independently matches its marks.
+let layouts=[]
+function fits(c,g,q){
+const [x,y,w,h]=q.map((v,i)=>v*(i%2?c.height/1080:c.width/1920))
+if(x<0||y<0||x+w*396/218>c.width+1||y+h>c.height+1||h<9)return false
+const l=Math.floor(x),top=Math.floor(y),img=g.getImageData(l,top,Math.ceil(w*396/218)+2,Math.ceil(h)+2)
+function light(u,v){
+let k=4*(Math.floor(y-top+v*h/36)*img.width+Math.floor(x-l+u*w/218))
+return Math.min(img.data[k],img.data[k+1],img.data[k+2])
+}
+let slash=[0,0]
+for(let j=0;j<2;j++)for(let v=5;v<33;v+=3){
+let u=55+62*j+(18-v)*.34
+let peak=Math.max(light(u-1,v),light(u,v),light(u+1,v))
+let sides=Math.min(light(u-4,v),light(u-3,v))+Math.min(light(u+3,v),light(u+4,v))
+if(peak>110&&2*peak-sides>64)slash[j]++
+}
+if(Math.min(...slash)<4||slash[0]+slash[1]<12)return false
+let ink=0,gap=0,n=0
+for(let z=0;z<2;z++)for(let r=0;r<16;r++)for(let col=0;col<10;col++){
+let value=light(127+24*z+col*2,3+r*2)
+if(glyphs[z?0:2][r]&(1<<(9-col))){ink+=value;n++}else gap+=value
+}
+if(ink/n-gap/(320-n)<25)return false
+let digits=0
+for(let u of [242,266,301,325,360,384]){
+let transitions=0
+for(let v=5;v<34;v+=4){
+let prev=light(u-10,v)
+for(let i=-8;i<=10;i+=2){let now=light(u+i,v);if(now>118&&now-prev>48)transitions++;prev=now}
+}
+if(transitions>=4)digits++
+}
+return digits>=4
+}
+function autoBox(c,g){
+for(let q of [initial,...layouts])if(fits(c,g,q))return q.slice()
+let a=detect(c,g)
+if(a&&layouts.length<10&&fits(c,g,a))layouts.push(a.slice())
+return a
+}
+
+function detect(base,B){
 const W=base.width,H=base.height,p=B.getImageData(0,0,W,H).data
-let mask=new Uint8Array(W*H),stack=new Int32Array(W*H),blobs=[]
-for(let j=0;j<mask.length;j++){let k=j*4;mask[j]=p[k]>195&&p[k+1]>195&&p[k+2]>185&&p[k+3]>160?1:0}
+let mask=new Uint8Array(W*H),stack=new Int32Array(Math.min(W*H,65536))
+let gray=new Uint8Array(W*H)
+for(let i=0,k=0;i<gray.length;i++,k+=4)gray[i]=p[k+3]>155?Math.min(p[k],p[k+1],p[k+2]+10):0
+for(let level of [195,145,222,108,170]){
+let result=scan(level)
+if(result==='ambiguous')return null
+if(result)return result
+}
+return null
+function scan(level){
+let blobs=[]
+for(let j=0;j<mask.length;j++)mask[j]=gray[j]>level?1:0
 for(let j=0;j<mask.length;j++)if(mask[j]===1){
 let n=1,l=W,r=0,t=H,b=0,count=0
 stack[0]=j;mask[j]=2
 while(n){
 let q=stack[--n],x=q%W,y=(q-x)/W
 l=Math.min(l,x);r=Math.max(x,r);t=Math.min(t,y);b=Math.max(b,y);count++
-for(let a=q-W;a<=q+W;a+=W)for(let k=a-1;k<=a+1;k++)if(mask[k]===1){stack[n++]=k;mask[k]=2}
+for(let a=q-W;a<=q+W;a+=W)for(let k=a-(x>0?1:0);k<=a+(x<W-1?1:0);k++)if(mask[k]===1){if(n===stack.length){let larger=new Int32Array(n*2);larger.set(stack);stack=larger}stack[n++]=k;mask[k]=2}
 }
 let h=b-t+1,w=r-l+1
-if(h>=9&&h<=Math.max(80,H*.13)&&w>=h*.2&&w<=h*.92&&count>h*w*.12&&count<h*w*.87)blobs.push({x:(l+r+1)/2,y:(t+b+1)/2,h,w})
+if(h>=7&&h<=Math.max(80,H*.13)&&w>=h*.2&&w<=h*.92&&count>h*w*.12&&count<h*w*.87)blobs.push({x:(l+r+1)/2,y:(t+b+1)/2,h,w})
 }
 blobs.sort((a,b)=>a.x-b.x)
 let centers=[12,36,55,74,98,117,136,160,184,208,242,266,301,325,360,384],hits=[]
 for(let i=0;i<blobs.length;i++){
 let a=blobs[i],row=[a]
 for(let j=i+1;j<blobs.length&&blobs[j].x-a.x<14*a.h;j++){
-let z=blobs[j];if(Math.abs(z.y-a.y)<a.h*.13&&Math.abs(z.h-a.h)<=a.h*.19)row.push(z)}
-if(row.length<7)continue
-for(let start=0;start<=3;start++)for(let last=6;last<row.length;last++)for(let end=12;end<16;end++){
+let z=blobs[j];if(Math.abs(z.y-a.y)<Math.max(1.6,a.h*.14)&&Math.abs(z.h-a.h)<=Math.max(2,a.h*.20))row.push(z)}
+if(row.length<5)continue
+for(let start=0;start<=3;start++)for(let last=4;last<row.length;last++)for(let end=10;end<16;end++){
 let scale=(row[last].x-a.x)/(centers[end]-centers[start]),x=a.x-centers[start]*scale
 if(scale*32<a.h*.88||scale*32>a.h*1.12||x<0||x+394*scale>W+3)continue
 let matches=[],cost=0,k=0
@@ -137,7 +189,8 @@ while(k<row.length-1&&Math.abs(row[k+1].x-expect)<Math.abs(row[k].x-expect))k++
 let delta=Math.abs(row[k].x-expect)/scale
 if(delta<=5.5){matches.push(m);cost+=delta}
 }
-if(matches.filter(m=>m<10).length<6||matches.filter(m=>m>=10).length<2)continue
+let dateCount=matches.filter(m=>m<10).length,timeCount=matches.length-dateCount
+if(dateCount<4||timeCount<1)continue
 let y=a.y-16*scale
 function white(u,v){return mask[Math.floor(y+v*scale)*W+Math.floor(x+u*scale)]?1:0}
 let slash=0,year=0
@@ -150,21 +203,24 @@ let bit=(glyphs[z?0:2][v]>>(9-u))&1
 year+=(bit===white(127+24*z+u*2,v*2+1))?1:0
 }
 if(slash<3||year<86)continue
+if((dateCount<6||timeCount<2)&&(slash<5||year<100))continue
 let score=matches.length-cost*.07+slash*.6+year*.05
 let top=Math.round(a.y-18.5*scale),left=Math.round(x-scale),bottom=Math.round(a.y+18.5*scale),right=Math.round(x+219*scale)
 if(top>=0&&bottom<=H)hits.push({score,rect:[left,top,right-left,bottom-top],x,y})
 }}
 hits.sort((a,b)=>b.score-a.score)
 let best=hits[0]
-if(!best||best.score<17||hits.some(z=>z.score>best.score-1.8&&Math.hypot(z.x-best.x,z.y-best.y)>best.rect[2]*.25))return null
+if(!best||best.score<16.5)return null
+if(hits.some(z=>z.score>best.score-1.8&&Math.hypot(z.x-best.x,z.y-best.y)>best.rect[2]*.25))return 'ambiguous'
 return best.rect.map((v,i)=>v*(i%2?1080/H:1920/W))
 }
+}
 function locate(f){
-if(!areas.has(f))areas.set(f,detect())
+if(!areas.has(f))areas.set(f,autoBox(base,B))
 let a=areas.get(f);located=!!a;box=a?a.slice():initial.slice()
 return located
 }
-function manual(q){if(q[2]*base.width/1920<20||q[3]*base.height/1080<5){render();note('Select a larger date area.');return}box=q;located=true;if(files[index])areas.set(files[index],q.slice());original=false;render()}
+function manual(q){if(q[2]*base.width/1920<20||q[3]*base.height/1080<5){render();note('Select a larger date area.');return}box=q;located=true;if(files[index]){areas.set(files[index],q.slice());if(fits(base,B,q)){layouts.unshift(q.slice());layouts.length=Math.min(10,layouts.length);for(let f of files)if(areas.get(f)===null)areas.delete(f);scanBatch(files)}}original=false;render()}
 
 function region(){let [x,y,w,h]=box.map((v,i)=>Math.round(v*(i%2?base.height/1080:base.width/1920)));return [x,y,Math.min(w,base.width-x),Math.min(h,base.height-y)]}
 function timeRect(){
@@ -192,21 +248,26 @@ function note(t,ok=false){$('msg').textContent=t;$('msg').className=ok?'good':''
 function render(){
 if(busy||!ready)return
 let dates=parseDates(),date=dates[index],n=files.length
-syncFields(date);paint(located?date:'');$('found').textContent=located?'Date area selected · Drag over the date to adjust this photo.':'Needs review · Drag over the original date only. This photo will be skipped until selected.';$('found').style.color=located?'#136653':'#93442b'
+syncFields(date);paint(located?date:'');$('found').textContent=located?'Date located · Check the timestamp below.':'Needs review · Drag over the original date only. This photo will be skipped until selected.';$('found').style.color=located?'#136653':'#93442b'
 for(let [id,src] of [['before',base],['after',V]]){let c=$(id),[x,y,w,h]=located?previewRect():[0,0,base.width,base.height];c.width=500;c.height=108;let t=c.getContext('2d');t.imageSmoothingEnabled=false;t.fillStyle='#17243b';t.fillRect(0,0,500,108);let k=Math.min(480/w,98/h);t.drawImage(src,x,y,w,h,(500-w*k)/2,(108-h*k)/2,w*k,h*k)}
 $('cropInfo').textContent=(files.length&&sourceCrop&&(sourceCrop[0]||sourceCrop[1])?'Player cropped · ':'')+base.width+' × '+base.height+' · Original time preserved';if(original)ctx.drawImage(base,0,0)
 $('badge').textContent=(n?(index+1)+' / '+n:'DEMO')+' · '+(original?'ORIGINAL':'PREVIEW')
 $('compare').textContent=original?'Show edit':'Show original'
-$('list').replaceChildren(...files.map((f,i)=>{let b=document.createElement('button'),s=document.createElement('span');s.textContent=(i+1)+'. '+f.name;b.append(s,!dates[i]?'Skipped':areas.get(f)===null?'Needs review':dates[i]);b.className=i===index?'active':'';b.onclick=()=>load(i);return b}))
+updateList(dates,n)
+box.forEach((a,i)=>$('c'+i).value=Math.round(a))
+}
+function updateList(dates,n){
+let date=dates[index],scroll=$('list').scrollTop
+$('list').replaceChildren(...files.map((f,i)=>{let b=document.createElement('button'),s=document.createElement('span');s.textContent=(i+1)+'. '+f.name;b.append(s,areas.get(f)===null?'Needs review':!areas.has(f)?'Scanning…':dates[i]||'No date');b.className=i===index?'active':'';b.onclick=()=>load(i);return b}))
 let count=matched(dates).filter(i=>areas.get(files[i])!==null).length
 $('save').disabled=!count;$('single').disabled=!n||!date||!located
 $('save').textContent=count?'Update & download ZIP ('+count+') ↓':'Update & download ZIP ↓'
 note(!n?'Choose your photos to begin.':!count?'Check missing dates and any photos marked Needs review.':count+' of '+n+' to process · '+(n-count)+' skipped.'+(dates.slice(n).some(Boolean)?' Extra dates will be ignored.':''),count>0)
-box.forEach((a,i)=>$('c'+i).value=Math.round(a))
+$('list').scrollTop=scroll
 }
 async function read(f){let bm=await createImageBitmap(f);if(bm.width<240||bm.height<135||bm.width*bm.height>40000000){bm.close();throw Error('Unsupported dimensions for '+f.name)}return bm}
 let sourceCrop=null
-function videoBounds(){
+function videoBounds(base,B){
 const w=base.width,h=base.height,full=[0,0,w,h],p=B.getImageData(0,0,w,h).data
 function bars(y){
 let pale=0,dark=0,n=0
@@ -247,19 +308,36 @@ let ratio=(r-l)/(d-t)
 if(ratio<1.1||ratio>2.5||d-t<h*.4)return full
 return [l,t,r-l,d-t]
 }
-function set(b){
+function putFrame(b,base,B){
 base.width=b.width;base.height=b.height;B.drawImage(b,0,0);b.close()
-sourceCrop=videoBounds()
+let sourceCrop=videoBounds(base,B)
 let [x,y,w,h]=sourceCrop
 if(w!==base.width||h!==base.height){
 let pixels=B.getImageData(x,y,w,h)
 base.width=w;base.height=h;B.putImageData(pixels,0,0)
 }
+return sourceCrop
 }
 
+function set(b){sourceCrop=putFrame(b,base,B)}
+async function scanBatch(batch){
+let c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true})
+for(let f of batch){
+if(batch!==files||busy)break
+if(areas.has(f))continue
+try{
+let bitmap=await read(f)
+if(batch!==files||busy||areas.has(f)){bitmap.close();continue}
+putFrame(bitmap,c,g)
+areas.set(f,autoBox(c,g))
+}catch{areas.set(f,null)}
+if(ready&&!busy)updateList(parseDates(),files.length)
+}
+c.width=c.height=1
+}
 async function load(i){if(busy)return;let s=++seq;ready=false;index=i;original=false;$('single').disabled=$('save').disabled=true
 try{if(files.length){let b=await read(files[i]);if(s!==seq){b.close();return}set(b);locate(files[i])}else {demo();box=initial.slice();located=true};ready=true;render()}catch(e){note(e.message)}}
-function choose(fs){if(busy)return;files=Array.from(fs).filter(f=>/\.(jpg|jpeg|webp|png)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));load(0)}
+function choose(fs){if(busy)return;layouts=[];files=Array.from(fs).filter(f=>/\.(jpg|jpeg|webp|png)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));let batch=files;load(0).then(()=>scanBatch(batch))}
 $('pick').onclick=()=>$('file').click();$('file').onchange=e=>{choose(e.target.files);e.target.value=''}
 window.ondragover=e=>{e.preventDefault();document.body.className='drag'};window.ondragleave=()=>document.body.className=''
 window.ondrop=e=>{e.preventDefault();document.body.className='';choose(e.dataTransfer.files)}
