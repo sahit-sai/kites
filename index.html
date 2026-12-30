@@ -187,9 +187,69 @@ if(transitions>=4)digits++
 }
 return digits>=4
 }
+// Bright windows hide the white fill. Look for the paired dark borders
+// of both slashes, then verify the digit row on both sides of the gap.
+function thinOutline(c,g){
+const Math=globalThis.Math
+const sx=c.width/1920,sy=c.height/1080
+if(sx<.55||sy<.55)return null
+const left=Math.floor(940*sx),a=g.getImageData(left,0,c.width-left,Math.ceil(200*sy))
+const gray=new Uint8Array(a.width*a.height)
+for(let i=0;i<gray.length;i++)gray[i]=(a.data[i*4]+2*a.data[i*4+1]+a.data[i*4+2])>>2
+let best=null,score=0
+const radius=Math.max(2,Math.ceil(4*sx))
+function slash(x,y){
+let hits=0
+for(let v=4;v<=32;v+=2){
+const k=Math.floor((y+v)*sy)*a.width+Math.floor((x+(18-v)*.34)*sx)-left
+let mid=gray[k]
+if(mid>158){
+let l=255,r=255
+for(let d=1;d<=radius;d++){l=Math.min(l,gray[k-d]);r=Math.min(r,gray[k+d])}
+if(mid-Math.max(l,r)>38)hits++
+}
+if(v===14&&hits<2)return 0
+}
+return hits
+}
+function digit(x,y){
+let rows=0
+for(let v=4;v<=32;v+=2){
+let k=Math.floor((y+v)*sy)*a.width+Math.floor((x-11)*sx)-left
+let lo=255,hi=0
+for(let i=0;i<22*sx;i++){lo=Math.min(lo,gray[k+i]);hi=Math.max(hi,gray[k+i])}
+if(hi>170&&hi-lo>55)rows++
+}
+return rows>=8
+}
+for(let y=1;y<=162;y++)for(let x=944;x<=1524;x++){
+const one=slash(x+55,y)
+if(one<8)continue
+const two=slash(x+117,y)
+if(two<8||one+two<20)continue
+const count=offsets=>offsets.filter(u=>digit(x+u,y)).length
+const dates=count([12,36,74,98,136,160,184,208]),times=count([242,266,301,325,360,384])
+if(dates<6||times<4)continue
+// Reward a common top and bottom edge across the date and time.
+function edges(v){
+let n=0
+const row=Math.floor((y+v)*sy)*a.width-left
+for(let i=Math.floor(x*sx);i<Math.floor((x+396)*sx);i++){
+const k=row+i
+if(gray[k]<155&&Math.max(gray[k-a.width],gray[k+a.width])>gray[k]+48)n++
+}
+return n
+}
+const top=edges(1.5),bottom=edges(34.5)
+if(Math.max(top,bottom)<38*sx||Math.max(top,edges(.5),edges(2.5))<17*sx||Math.max(bottom,edges(33.5),edges(35.5))<17*sx)continue
+const rank=one+two+dates+times+(top+bottom)/(6*sx)
+if(rank>score){score=rank;best=[x,y,218,36]}
+}
+return best
+}
 function autoBox(c,g){
 for(let q of [initial,...layouts])if(fits(c,g,q))return q.slice()
-let a=detect(c,g)
+let a=thinOutline(c,g)||detect(c,g)
 if(a&&!a.cam2&&layouts.length<10&&fits(c,g,a))layouts.push(a.slice())
 return a
 }
